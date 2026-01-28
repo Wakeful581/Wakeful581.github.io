@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Editor de Niveles</title>
+<link rel="icon" type="image/png" href="img/icono.png">
+<style>
+    body {
+        background:#1e1e1e;
+        color:white;
+        font-family:Arial;
+        display:flex;
+        flex-direction:column;
+        align-items:center;
+    }
+
+    #toolbar {
+        margin:20px;
+        display:flex;
+        gap:10px;
+        flex-wrap:wrap;
+        justify-content:center;
+    }
+
+    .tool, .action-btn {
+        transition: background-color 0.2s, transform 0.1s;
+        padding:8px 14px;
+        border-radius:3px;
+        border:none;
+        cursor:pointer;
+        font-weight:bold;
+        background-color: #2e3741;
+        color: white;
+        border: 1px solid #657579;
+    }
+
+    .tool:hover, .action-btn:hover{
+        transform: translateY(-1px);
+        background-color: #666;
+    }
+
+    #saveBtn {
+        background-color: #2ecc71;
+        border-color: #27ae60;
+        color: #000000;
+    }
+
+    #saveBtn:hover {
+        background-color: #58d68d;
+    }
+
+    #loadBtn {
+        background-color: #dbcd34;
+        border-color: #c1bc2e;
+        color: #000000;
+    }
+
+    #loadBtn:hover {
+        background-color: #e2d95d;
+    }
+
+    .active {
+        outline:3px solid rgb(0, 255, 251);
+    }
+
+    #grid {
+        display:grid;
+        grid-template-columns: repeat(16, 60px);
+        grid-template-rows: repeat(10, 60px);
+        gap:1px;
+        background:#111;
+        padding:5px;
+    }
+
+    .tile {
+        width:60px;
+        height:60px;
+        background:#333;
+        cursor:pointer;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        user-select:none;
+        background-position: center;
+        background-size: cover;
+        background-repeat: no-repeat;
+        transition: transform 0.1s linear;
+    }
+
+    .tile.pasto {}
+    .tile.camino { background-image: url(tiles/camino.png); }
+    .tile.curvo { background-image: url(tiles/curva.png); }
+    .tile.inicio { background-image: url(tiles/inicio.png); }
+    .tile.fin { background-image: url(tiles/fin.png); }
+    .tile.interseccion { background-image: url(tiles/interseccion.png); }
+    .tile.bifurcacion { background-image: url(tiles/bifurcación.png); }
+    .tile.colocable { background-image: url(tiles/colocable.png); }
+    .tile.pedestal { background-image: url(tiles/pedestal.png); } 
+</style>
+</head>
+<body>
+
+<h2>Editor de Niveles</h2>
+
+<div id="toolbar">
+    <button class="tool pasto active" data-type="pasto">Pasto</button>
+    <button class="tool camino" data-type="camino">Camino</button>
+    <button class="tool curvo" data-type="curvo">Curvo</button>
+    <button class="tool inicio" data-type="inicio">Inicio</button>
+    <button class="tool fin" data-type="fin">Fin</button>
+    <button class="tool interseccion" data-type="interseccion">Intersección</button>
+    <button class="tool bifurcacion" data-type="bifurcacion">Bifurcación</button>
+    <button class="tool colocable" data-type="colocable">Colocable</button>
+    <button class="tool pedestal" data-type="pedestal">Pedestal</button>
+
+    <button class="action-btn" id="saveBtn">Guardar Nivel</button>
+    <button class="action-btn" id="loadBtn">Cargar Nivel</button>
+    <input type="file" id="fileInput" accept="application/json" style="display:none">
+</div>
+
+<div id="grid"></div>
+
+<script>
+let isMouseDown = false;
+
+document.addEventListener("mousedown", (e) => {
+    if (e.button === 0) isMouseDown = true;
+});
+
+document.addEventListener("mouseup", () => isMouseDown = false);
+const grid = document.getElementById("grid");
+const tools = document.querySelectorAll(".tool");
+const saveBtn = document.getElementById("saveBtn");
+const loadBtn = document.getElementById("loadBtn");
+const fileInput = document.getElementById("fileInput");
+
+let selected = "pasto";
+
+const ROWS = 10;
+const COLS = 16;
+
+const pastoVariantes = [
+    "tiles/pasto1.jpg",
+    "tiles/pasto2.jpg",
+    "tiles/pasto3.jpg",
+    "tiles/pasto4.jpg",
+    "tiles/pasto5.jpg",
+    "tiles/pasto6.jpg"
+];
+
+function randomPasto(){
+    return pastoVariantes[Math.floor(Math.random() * pastoVariantes.length)];
+}
+
+function createTile(data = null) {
+    const tile = document.createElement("div");
+    tile.className = "tile pasto";
+    tile.dataset.type = "pasto";
+    tile.dataset.rot = 0;
+    tile.dataset.variant = "";
+
+    if (data) applyTileData(tile, data);
+    else {
+        const variant = randomPasto();
+        tile.dataset.variant = variant;
+        tile.style.backgroundImage = `url(${variant})`;
+    }
+
+    tile.addEventListener("mousedown", (e) => {
+        if (e.button === 0) paintTile(tile);
+    });
+
+    tile.addEventListener("mouseover", () => {
+        if (isMouseDown) paintTile(tile);
+    });
+
+    tile.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        setTileType(tile, "pasto");
+    });
+
+    return tile;
+}
+
+function setTileType(tile, type) {
+    tile.className = "tile " + type;
+    tile.dataset.type = type;
+    tile.dataset.rot = 0;
+    tile.style.transform = "rotate(0deg)";
+
+    if (type === "pasto") {
+        const variant = randomPasto();
+        tile.dataset.variant = variant;
+        tile.style.backgroundImage = `url(${variant})`;
+    } else {
+        tile.dataset.variant = "";
+        tile.style.backgroundImage = "";
+    }
+}
+
+function applyTileData(tile, data) {
+    tile.className = "tile " + data.type;
+    tile.dataset.type = data.type;
+    tile.dataset.rot = data.rot;
+    tile.dataset.variant = data.variant || "";
+    tile.style.transform = `rotate(${data.rot}deg)`;
+
+    if (data.type === "pasto" && data.variant) {
+        tile.style.backgroundImage = `url(${data.variant})`;
+    } else {
+        tile.style.backgroundImage = "";
+    }
+}
+
+// Crear grid inicial
+for (let i = 0; i < ROWS * COLS; i++) {
+    grid.appendChild(createTile());
+}
+
+// Selección de herramienta
+tools.forEach(btn => {
+    btn.addEventListener("click", () => {
+        tools.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        selected = btn.dataset.type;
+    });
+});
+
+// ===== GUARDAR PLANTILLA =====
+saveBtn.addEventListener("click", () => {
+    const tiles = document.querySelectorAll(".tile");
+    const data = [];
+
+    tiles.forEach(tile => {
+        data.push({
+            type: tile.dataset.type,
+            rot: parseInt(tile.dataset.rot),
+            variant: tile.dataset.variant || ""
+        });
+    });
+
+    const fileData = {
+        rows: ROWS,
+        cols: COLS,
+        tiles: data
+    };
+
+    const blob = new Blob([JSON.stringify(fileData)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "plantilla_nivel.json";
+    a.click();
+});
+
+// ===== CARGAR PLANTILLA =====
+loadBtn.addEventListener("click", () => fileInput.click());
+
+fileInput.addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+        const content = JSON.parse(event.target.result);
+        loadGrid(content);
+    };
+    reader.readAsText(file);
+});
+
+function paintTile(tile) {
+    if (tile.dataset.type === selected) {
+        let rot = parseInt(tile.dataset.rot);
+        rot = (rot + 90) % 360;
+        tile.dataset.rot = rot;
+        tile.style.transform = `rotate(${rot}deg)`;
+    } else {
+        setTileType(tile, selected);
+    }
+}
+
+function loadGrid(data) {
+    grid.innerHTML = "";
+    data.tiles.forEach(tileData => {
+        grid.appendChild(createTile(tileData));
+    });
+}
+</script>
+
+</body>
+</html>
